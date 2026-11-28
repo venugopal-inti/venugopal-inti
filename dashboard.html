@@ -1895,7 +1895,7 @@ FACTS
     const contents=hist.slice(-8).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
     for(let i=0;i<GMODELS.length;i++){
       try{
-        const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+        const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),9000);
         const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+GMODELS[i]+':generateContent',{method:'POST',
           headers:{'content-type':'application/json','x-goog-api-key':GKEY},
           body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},contents,generationConfig:{maxOutputTokens:1024,temperature:.4}}),signal:ctl.signal});
@@ -1906,7 +1906,7 @@ FACTS
         const txt=((j.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||'').join('').trim();
         if(txt){engine='Gemini';GMODELS.unshift(GMODELS.splice(i,1)[0]);return txt}
         why='empty reply';return null;
-      }catch(e){why='network or CORS blocked';return null}
+      }catch(e){why=(e&&e.name==='AbortError')?'timed out (no reply from Gemini)':'network or CORS blocked';return null}
     }
     return null;
   }
@@ -1924,8 +1924,8 @@ FACTS
     q=q.trim().slice(0,300);if(!q||busy)return;
     busy=true;sendB.disabled=true;add(q,'me');hist.push({role:'user',content:q});
     const wait=add('','bot');wait.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
-    const t0=Date.now();
-    let reply=await viaApi(q);const local=answer(q),fromApi=reply!=null;
+    const t0=Date.now();why='';
+    let reply=null;try{reply=await Promise.race([viaApi(q),new Promise(r=>setTimeout(()=>{if(!why)why='timed out';r(null)},10000))])}catch(e){why='error: '+(e&&e.message||e);reply=null}const local=answer(q),fromApi=reply!=null;
     if(reply==null)reply=local.text;
     sub.textContent=fromApi?'Powered by '+engine:'Answers from this page'+(why?' | '+why:'');
     const left=450+Math.min(700,reply.length*4)-(Date.now()-t0);
